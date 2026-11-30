@@ -4,7 +4,7 @@
 
 A controlled study of whether physical constraints in the loss of a Fourier Neural Operator (FNO) improve the reconstruction of the lens potential $\psi$ and the unlensed source $S$ from a single noisy image, **outside the training distribution**, and whether the effect grows when training data are scarce.
 
-**In short.** A neural network reads one simulated image of a galaxy lensed by another galaxy and recovers the lens mass and the background galaxy. Adding the physics of lensing to its training loss lowers the mass-reconstruction error by about 10%, both on data like the training set and on six kinds of data the network has never seen. The gain comes mainly from asking the network to reproduce the observed image, holds for a second architecture (U-Net), grows further with unlabelled images and is not reproduced by a generic smoothness penalty. All of this follows a protocol frozen and archived before the first training run, with every later change logged.
+**In short.** A neural network reads one simulated image of a galaxy lensed by another galaxy and recovers the lens mass and the background galaxy. Adding the physics of lensing to its training loss lowers the mass-reconstruction error by about 10%, both on data like the training set and on six kinds of data the network has never seen. The gain comes mainly from asking the network to reproduce the observed image, holds for a second architecture (U-Net), grows further with unlabelled images and is not reproduced by a non-physical curvature penalty on ψ (one penalty, tuned on three values). All of this follows a protocol frozen and archived before the first training run, with every later change logged.
 
 ![Example reconstruction](docs/figures/example_reconstruction.png)
 
@@ -83,7 +83,7 @@ M5 and M6 favour the variants that optimize these quantities and are reported se
 
 ## Control experiments
 
-Descriptive controls, specified in §9 of the protocol, were run after the final evaluation: sensitivity to the form of the χ² term (S1), to the architecture with a U-Net of matching size (S2), to the noise estimate (S3) and to the mismatch between `A_truth` and `A_model` (S4); and exploratory runs X1–X5, including a non-physical smoothness penalty (X4, only if H1 is supported) and a conventional parametric fit as a reference point (X5).
+Descriptive controls, specified in §9 of the protocol, were run after the final evaluation: sensitivity to the form of the χ² term (S1), to the architecture with a U-Net of matching size (S2), to the noise estimate (S3) and to the mismatch between `A_truth` and `A_model` (S4); and exploratory runs X1–X5, including a non-physical curvature penalty (X4, only if H1 is supported) and a conventional parametric fit as a reference point (X5).
 
 ## Results
 
@@ -94,7 +94,7 @@ Effects are log ratios of median errors against V0 (negative = lower error; −0
 | | Criterion (fixed before the final evaluation) | Result | Decision |
 |---|---|---|---|
 | H1 | Mean OOD effect of V3 on the deflection error M1 at N = 2 000 (E1) ≤ ln 0.95 | E1 = −0.100 [−0.113, −0.089], negative in 5 of 5 seeds | supported |
-| H2 | Slope of E1 on ln N ≥ 0.0185 | 0.0245 [0.014, 0.035], positive in 5 of 5 seeds | supported |
+| H2 | Slope of E1 on ln N ≥ 0.0185 | 0.0245 [0.014, 0.035], positive in 5 of 5 seeds | supported under §10; the effect is not larger at N = 500 than at 2 000 (see below) |
 | H3 | V3 at most 5% worse than V0 in distribution (M1, M2) | upper bounds −0.083 (M1) and −0.031 (M2) | supported |
 
 ![E1 per seed at N = 2 000](docs/figures/h1_e1_per_seed.png)
@@ -122,13 +122,14 @@ What the numbers say, and what they do not:
 | X1 | Physics terms only, no labels (V4) | error about 15–20× higher: physics alone does not identify ψ |
 | X2 | `L_ray` and `L_pos` also on 8 000 unlabelled images | a further −0.14 OOD (−0.20 in distribution) over V3 |
 | X3 | Repeat of two tuning runs | `val_select` differs by 0.2% between repeats, the size of the gaps between tuning configurations |
-| X4 | Generic curvature penalty instead of physics | within 1% of V0 and about 10% worse than V3: the gain is not generic regularization |
+| X4 | Curvature penalty `mean((∇²ψ)²)` instead of physics | within 1% of V0 and about 10% worse than V3: this penalty does not reproduce the gain. It does not rule out generic regularization: λ_R was selected at the edge of its grid, the three values differ by about the run-to-run noise (X3), and the penalty is nonzero on the true ψ |
 | X5 | Parametric fit of the true model family, 8 starts | M1 0.004 in distribution vs 0.046 for V3, also better on A2–A4; a reference, not a competitor: it fits the generator's own model and takes seconds per lens |
 
 ### Limitations
 
 - All data are simulated: a single band, no light from the lens galaxy, analytic lens and source profiles. Nothing here has been tested on real observations.
 - Hyperparameters were tuned only at N = 2 000, so the dependence on N (H2) may partly reflect settings less suited to N = 500 and 8 000.
+- The number of training steps is fixed, so a model sees its training set about 400 times at N = 500, 100 times at N = 2 000 and 25 times at N = 8 000. The baseline overfits least at N = 8 000, where any regularizing term has least to correct; the small effect there (H2) is consistent with this and does not by itself show that the gain is specific to physics.
 - Model selection uses a labelled validation set, which a real survey would not have.
 - The FNO is not the most accurate architecture for this task: a U-Net of matching size has about 40% lower error out of distribution and about 50% lower in distribution.
 - A parametric fit of the true model family is far more accurate (X5); the networks are faster, not better, when the model family is known.
@@ -194,7 +195,7 @@ One FNO training run takes about 72 minutes on a GTX 1660: about 43 h for tuning
 ## Reproducibility
 
 - Datasets are regenerated bit for bit from their seeds; `meta.json` in each dataset stores the checksums and the hash of `configs/prior.yaml`.
-- Each run stores its configuration, best `val_select`, git commit and dirty flag (read once when the training process starts), PyTorch version and GPU name in `runs/<name>/meta.json`.
+- Each run stores its configuration, best `val_select`, git commit and dirty flag (read once when the training process starts; the 36 tuning runs, which predate this, read them at the start of each run, see protocol §13), PyTorch version and GPU name in `runs/<name>/meta.json`.
 - The main datasets were generated with PyTorch 2.15.0 (CPU) and everything else with the pinned 2.6.0+cu124; `scripts/check_dataset_regeneration.py` confirms that the pinned version reproduces the stored arrays bit for bit.
 - GPU training is not bitwise deterministic; repeated runs with the same seed can differ slightly. Control X3 measures the size of this effect.
 - Compute: 159 training runs, about 260 GPU-hours in total, plus evaluation, all on a single NVIDIA GTX 1660 (6 GB).
